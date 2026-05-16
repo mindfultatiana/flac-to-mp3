@@ -1,0 +1,5 @@
+# Runtime dependencies
+pydub==0.25.1
+
+# Development / testing
+pytest>=7.0
