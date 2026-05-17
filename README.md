@@ -27,6 +27,7 @@ Raw command-line tools like `ffmpeg` and `lame` are powerful but unforgiving: a 
 ---
 
 ## Quick Start
+Download newest release [HERE](https://github.com/mindfultatiana/flac-to-mp3/releases)
 
 ```bash
 # Python dependencies
