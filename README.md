@@ -44,7 +44,7 @@ python flac_to_mp3.py song.flac
 python flac_to_mp3.py ./music --recursive -o ./mp3_out -b 320k
 ```
 
-For detailed installation steps and environment information, see [ReproducibilityNotes.md](./ReproducibilityNotes.md).
+For detailed installation steps and environment information, see [ReproducibilityNotes.md](./blob/main/ReproducibilityNotes.md).
 
 ---
 
@@ -122,7 +122,7 @@ flac-to-mp3/
 
 ## Reproducibility
 
-See [ReproducibilityNotes.md](./ReproducibilityNotes.md) for environment details, software versions, installation steps, and known issues.
+See [ReproducibilityNotes.md](./blob/main/ReproducibilityNotes.md) for environment details, software versions, installation steps, and known issues.
 
 ---
 
