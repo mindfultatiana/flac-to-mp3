@@ -1,5 +1,6 @@
 # Runtime dependencies
 pydub==0.25.1
+mutagen==1.47.0
 
 # Development / testing
 pytest>=7.0

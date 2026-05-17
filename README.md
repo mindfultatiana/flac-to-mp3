@@ -16,20 +16,21 @@ Raw command-line tools like `ffmpeg` and `lame` are powerful but unforgiving: a 
 
 - Single-file or recursive directory conversion
 - Mirrors source folder structure into the output directory
+- **Preserves ID3 tags and album art** — Vorbis Comments (title, artist, album, track number, etc.) and embedded cover art are copied from the FLAC source to the MP3 output as ID3v2.4 frames
 - Bitrate whitelist — rejects invalid encoder settings before invoking `ffmpeg`
 - Optional resampling to a target sample rate
 - Idempotent by default — skips already-converted files unless `--overwrite` is passed
 - Per-file error isolation — one bad file won't stop the batch
 - Exit codes suitable for cron jobs and shell pipelines
-- 29 unit tests with `pytest` (run without real audio or `ffmpeg` installed)
+- 36 unit tests with `pytest` (run without real audio or `ffmpeg` installed)
 
 ---
 
 ## Quick Start
 
 ```bash
-# Python dependency
-pip install pydub
+# Python dependencies
+pip install pydub mutagen
 
 # System dependency (ffmpeg must be on PATH)
 #   macOS:   brew install ffmpeg
@@ -57,6 +58,7 @@ For detailed installation steps and environment information, see [Reproducibilit
 | `-s` | `--sample-rate` | Resample to target sample rate in Hz | preserve source |
 | `-r` | `--recursive` | Recurse into subdirectories | off |
 |  | `--overwrite` | Overwrite existing MP3s | off (skip) |
+|  | `--no-metadata` | Skip copying ID3 tags and album art | off (copy) |
 | `-v` | `--verbose` | Enable debug logging | off |
 
 ---
@@ -76,6 +78,7 @@ Tests mock `pydub` so they run on any machine without real audio files or `ffmpe
 
 - **Python** 3.9+
 - **pydub** — high-level audio manipulation library
+- **mutagen** — read FLAC Vorbis Comments and write ID3 tags
 - **ffmpeg** — audio codec backend (system dependency)
 - **pytest** — testing framework
 - **argparse**, **pathlib**, **logging** — Python standard library
@@ -108,11 +111,11 @@ flac-to-mp3/
 
 ## Future Work
 
-- Preserve ID3 tags and album art during conversion (currently dropped)
 - Parallel batch processing using `concurrent.futures.ProcessPoolExecutor`
 - Support additional input formats (WAV, AIFF, OGG, M4A)
 - Optional progress bar for large libraries
 - Optional ReplayGain pass for consistent loudness across an album
+- Configurable tag mapping (e.g., expose which Vorbis fields map to which ID3 frames)
 - Lightweight GUI wrapper for non-technical users
 
 ---

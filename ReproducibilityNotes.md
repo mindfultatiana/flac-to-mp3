@@ -23,6 +23,7 @@
 |---|---|
 | Python | 3.9 or newer (3.12 used during development) |
 | pydub | 0.25.1 |
+| mutagen | 1.47.0 |
 | ffmpeg | 4.x or newer |
 | pytest | 7.x or newer (development only) |
 
@@ -30,6 +31,7 @@ Suggested `requirements.txt`:
 
 ```
 pydub==0.25.1
+mutagen==1.47.0
 pytest>=7.0
 ```
 
@@ -87,13 +89,13 @@ python flac_to_mp3.py path/to/music --recursive -o path/to/output -b 320k
 python -m pytest test_flac_to_mp3.py -v
 ```
 
-All 29 tests should pass in under one second on the reference hardware.
+All 36 tests should pass in under one second on the reference hardware.
 
 ---
 
 ## Known Issues
 
-- **Metadata is not preserved.** ID3 tags, album art, and other metadata are dropped during conversion. Planned in Future Work.
+- **Metadata coverage is intentionally narrow.** The script maps the most common Vorbis Comment fields (title, artist, album artist, album, date, track number, disc number, genre, composer) and all embedded Picture blocks. Less-common fields (lyrics, BPM, replay gain, custom comments) are not currently translated.
 - **No parallel processing.** Files are converted sequentially; batch jobs are CPU-bound on a single core even on multi-core machines.
 - **`ffmpeg` must be on PATH.** Windows users in particular sometimes miss the PATH step after extracting the binary.
 - **Mixed-case extensions.** Both `.flac` and `.FLAC` are matched, but mixed-case variants like `.Flac` are not currently picked up.

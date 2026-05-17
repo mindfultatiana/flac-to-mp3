@@ -19,6 +19,7 @@ from flac_to_mp3 import (
     compute_destination,
     convert_file,
     convert_path,
+    copy_metadata,
     iter_flac_files,
     main,
     resolve_input_path,
@@ -149,6 +150,15 @@ class TestComputeDestination:
 
 
 class TestConvertFile:
+    @pytest.fixture(autouse=True)
+    def _stub_metadata(self):
+        """Stub copy_metadata in this class so existing tests stay focused.
+
+        Dedicated tests for copy_metadata live in TestCopyMetadata.
+        """
+        with patch("flac_to_mp3.copy_metadata", return_value=True):
+            yield
+
     def test_missing_source_returns_failure(self, tmp_path: Path) -> None:
         result = convert_file(tmp_path / "ghost.flac", tmp_path / "out.mp3")
         assert not result.success
@@ -254,6 +264,11 @@ class TestConvertFile:
 
 
 class TestConvertPath:
+    @pytest.fixture(autouse=True)
+    def _stub_metadata(self):
+        with patch("flac_to_mp3.copy_metadata", return_value=True):
+            yield
+
     @patch("flac_to_mp3.AudioSegment")
     def test_empty_directory_returns_empty(
         self, _mock: MagicMock, tmp_path: Path
@@ -286,6 +301,11 @@ class TestConvertPath:
 
 
 class TestCLI:
+    @pytest.fixture(autouse=True)
+    def _stub_metadata(self):
+        with patch("flac_to_mp3.copy_metadata", return_value=True):
+            yield
+
     @patch("flac_to_mp3.ensure_ffmpeg_available")
     @patch("flac_to_mp3.AudioSegment")
     def test_main_missing_input_returns_2(
@@ -317,3 +337,138 @@ class TestCLI:
         src.touch()
         code = main([str(src), "-b", "999k"])
         assert code == 2
+
+
+# ---------------------------------------------------------------------------
+# Metadata (ID3 / album art) handling
+# ---------------------------------------------------------------------------
+
+
+class TestCopyMetadata:
+    def test_returns_false_when_destination_missing(self, tmp_path: Path) -> None:
+        src = tmp_path / "song.flac"
+        src.touch()
+        # destination does not exist
+        assert copy_metadata(src, tmp_path / "missing.mp3") is False
+
+    def test_returns_false_when_mutagen_unavailable(
+        self, tmp_path: Path
+    ) -> None:
+        src = tmp_path / "song.flac"
+        src.touch()
+        dst = tmp_path / "song.mp3"
+        dst.touch()
+        with patch("flac_to_mp3._MUTAGEN_AVAILABLE", False):
+            assert copy_metadata(src, dst) is False
+
+    @patch("flac_to_mp3.FLAC")
+    def test_returns_false_when_flac_read_fails(
+        self, mock_flac: MagicMock, tmp_path: Path
+    ) -> None:
+        src = tmp_path / "song.flac"
+        src.touch()
+        dst = tmp_path / "song.mp3"
+        dst.touch()
+        mock_flac.side_effect = flac_to_mp3.MutagenError("corrupt header")
+        assert copy_metadata(src, dst) is False
+
+    @patch("flac_to_mp3.ID3")
+    @patch("flac_to_mp3.FLAC")
+    def test_copies_text_tags(
+        self, mock_flac: MagicMock, mock_id3: MagicMock, tmp_path: Path
+    ) -> None:
+        src = tmp_path / "song.flac"
+        src.touch()
+        dst = tmp_path / "song.mp3"
+        dst.touch()
+
+        # Simulate a FLAC with several Vorbis Comment fields.
+        flac_instance = MagicMock()
+        flac_instance.get.side_effect = lambda k: {
+            "title": ["Garden Shed"],
+            "artist": ["Tyler, the Creator"],
+            "album": ["Flower Boy"],
+            "tracknumber": ["7"],
+        }.get(k)
+        flac_instance.pictures = []
+        mock_flac.return_value = flac_instance
+
+        id3_instance = MagicMock()
+        mock_id3.return_value = id3_instance
+
+        assert copy_metadata(src, dst) is True
+        # ID3 should have add() called once per non-empty Vorbis field
+        # (title, artist, album, tracknumber → 4 calls)
+        assert id3_instance.add.call_count == 4
+        id3_instance.save.assert_called_once_with(str(dst), v2_version=4)
+
+    @patch("flac_to_mp3.ID3")
+    @patch("flac_to_mp3.FLAC")
+    def test_copies_album_art(
+        self, mock_flac: MagicMock, mock_id3: MagicMock, tmp_path: Path
+    ) -> None:
+        src = tmp_path / "song.flac"
+        src.touch()
+        dst = tmp_path / "song.mp3"
+        dst.touch()
+
+        # FLAC with no text tags, but one embedded picture.
+        picture = MagicMock(
+            mime="image/jpeg",
+            type=3,           # front cover
+            desc="cover",
+            data=b"\xff\xd8\xff\xe0fakejpegbytes",
+        )
+        flac_instance = MagicMock()
+        flac_instance.get.return_value = None
+        flac_instance.pictures = [picture]
+        mock_flac.return_value = flac_instance
+
+        id3_instance = MagicMock()
+        mock_id3.return_value = id3_instance
+
+        assert copy_metadata(src, dst) is True
+        # One APIC frame added for the picture, none for text fields
+        assert id3_instance.add.call_count == 1
+
+
+class TestMetadataIntegration:
+    """Verify convert_file calls copy_metadata (or skips it) appropriately."""
+
+    @patch("flac_to_mp3.copy_metadata")
+    @patch("flac_to_mp3.AudioSegment")
+    def test_convert_file_invokes_copy_metadata_by_default(
+        self,
+        mock_segment: MagicMock,
+        mock_copy: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        src = tmp_path / "song.flac"
+        src.touch()
+        dst = tmp_path / "song.mp3"
+
+        mock_audio = MagicMock()
+        mock_audio.frame_rate = 44100
+        mock_segment.from_file.return_value = mock_audio
+
+        convert_file(src, dst)
+        mock_copy.assert_called_once_with(src, dst)
+
+    @patch("flac_to_mp3.copy_metadata")
+    @patch("flac_to_mp3.AudioSegment")
+    def test_convert_file_skips_copy_metadata_when_disabled(
+        self,
+        mock_segment: MagicMock,
+        mock_copy: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        src = tmp_path / "song.flac"
+        src.touch()
+        dst = tmp_path / "song.mp3"
+
+        mock_audio = MagicMock()
+        mock_audio.frame_rate = 44100
+        mock_segment.from_file.return_value = mock_audio
+
+        convert_file(src, dst, copy_tags=False)
+        mock_copy.assert_not_called()
